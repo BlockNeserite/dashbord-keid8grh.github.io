@@ -1,0 +1,15 @@
+{
+  "name": "crypto-noloss-trading-agent",
+  "version": "1.0.0",
+  "description": "Autonomous no-loss-sell cryptocurrency trading agent and real-time analytics dashboard",
+  "type": "module",
+  "scripts": {
+    "start": "node agent/server.js",
+    "test": "node --test tests/*.test.js",
+    "test:engine": "node --test tests/engine.test.js",
+    "test:api": "node --test tests/api.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

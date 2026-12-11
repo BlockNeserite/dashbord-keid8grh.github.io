@@ -1,0 +1,12 @@
+# Dependencies
+node_modules/
+
+# Runtime persisted agent state and atomic temp files
+data/*.json
+data/*.tmp
+
+# OS & editor files
+.DS_Store
+
+# Logs
+*.log

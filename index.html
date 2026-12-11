@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>No-Loss Trade Desk — Автономный крипто-агент без убыточных продаж</title>
+  <meta name="description" content="Институциональный дашборд автономного мульти-криптовалютного торгового агента с жёсткой защитой от закрытия сделок в убыток, DCA-усреднением и трейлинг-тейк-профитом." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect x='2' y='2' width='20' height='20' rx='5' fill='%230B0F14' stroke='%2338BDF8' stroke-width='1.8'/%3E%3Cpath d='M6.5 15.5L10 11.5L13 13.5L17.5 8' stroke='%2310B981' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='17.5' cy='8' r='1.7' fill='%2310B981'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="topbar-inner">
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect x="2" y="2" width="20" height="20" rx="5" stroke="#38BDF8" stroke-width="1.6" />
+            <path d="M6.5 15.5L10 11.5L13 13.5L17.5 8" stroke="#10B981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="17.5" cy="8" r="1.6" fill="#10B981" />
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <h1 class="brand-title">No-Loss Trade Desk</h1>
+          <div class="status-badges" id="status-badges" aria-live="polite">
+            <span class="badge badge-neutral" id="badge-runtime-mode">Подключение…</span>
+            <span class="badge badge-neutral" id="badge-feed-source">Поток: —</span>
+            <span class="badge badge-amber" id="badge-agent-state">Инициализация</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls-cluster" role="toolbar" aria-label="Управление торговым агентом">
+        <div class="control-group">
+          <label class="sr-only" for="select-feed-mode">Источник котировок</label>
+          <select id="select-feed-mode" class="control-select" title="Режим источника цен">
+            <option value="auto">Поток: Авто</option>
+            <option value="live">Поток: Live API</option>
+            <option value="sim">Поток: Симулятор</option>
+          </select>
+
+          <label class="sr-only" for="select-speed">Интервал тика</label>
+          <select id="select-speed" class="control-select" title="Интервал обновления агента">
+            <option value="1000">1с · Быстро</option>
+            <option value="2000">2с · Активно</option>
+            <option value="4000" selected>4с · Стандарт</option>
+            <option value="8000">8с · Спокойно</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <button type="button" id="btn-toggle-agent" class="btn btn-primary">
+            <span class="btn-icon" id="toggle-agent-icon" aria-hidden="true"></span>
+            <span id="toggle-agent-label">Старт</span>
+          </button>
+          <button type="button" id="btn-tick" class="btn btn-secondary" title="Выполнить один цикл анализа и торговли вручную">
+            +1 Шаг
+          </button>
+          <button type="button" id="btn-settings" class="btn btn-secondary" aria-haspopup="dialog" aria-controls="settings-modal">
+            Настройки
+          </button>
+          <button type="button" id="btn-reset" class="btn btn-ghost-danger" aria-haspopup="dialog" aria-controls="reset-modal">
+            Сброс
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="dashboard" id="dashboard-main">
+    <!-- Row 1: 4 KPI Cards -->
+    <section class="kpi-grid" id="kpi-grid" aria-label="Ключевые показатели портфеля">
+      <article class="card kpi-card" id="kpi-equity">
+        <div class="kpi-head">
+          <span class="kpi-label">Общий капитал</span>
+          <span class="kpi-pill badge-neutral mono" id="kpi-equity-delta">+0.00%</span>
+        </div>
+        <div class="kpi-value mono" id="kpi-equity-value">$10 000.00</div>
+        <div class="kpi-sub" id="kpi-equity-sub">Старт: $10 000.00</div>
+      </article>
+
+      <article class="card kpi-card" id="kpi-cash">
+        <div class="kpi-head">
+          <span class="kpi-label">Свободный баланс (USDT)</span>
+          <span class="kpi-pill badge-neutral mono" id="kpi-cash-share">100.0%</span>
+        </div>
+        <div class="kpi-value mono" id="kpi-cash-value">$10 000.00</div>
+        <div class="kpi-sub" id="kpi-cash-sub">Резерв безопасности: 15%</div>
+      </article>
+
+      <article class="card kpi-card" id="kpi-realized">
+        <div class="kpi-head">
+          <span class="kpi-label">Реализованная прибыль</span>
+          <span class="kpi-pill badge-emerald mono" id="kpi-winrate-badge">0 убытков</span>
+        </div>
+        <div class="kpi-value mono text-emerald" id="kpi-realized-value">+$0.00</div>
+        <div class="kpi-sub" id="kpi-realized-sub">Закрытых сделок в плюс: 0</div>
+      </article>
+
+      <article class="card kpi-card" id="kpi-unrealized">
+        <div class="kpi-head">
+          <span class="kpi-label">
+            Плавающий PnL
+            <button
+              type="button"
+              class="info-tip"
+              id="btn-unrealized-info"
+              aria-label="Пояснение плавающего PnL и правила без убытков"
+              data-tooltip="Отражает текущую рыночную оценку открытых позиций. При временной просадке агент удерживает монеты и блокирует продажу до выхода выше безубытка с учётом комиссий."
+            >?</button>
+          </span>
+          <span class="kpi-pill badge-amber mono" id="kpi-positions-count">0 поз.</span>
+        </div>
+        <div class="kpi-value mono" id="kpi-unrealized-value">$0.00</div>
+        <div class="kpi-sub" id="kpi-unrealized-sub">В монетах: $0.00</div>
+      </article>
+    </section>
+
+    <!-- Row 2: Equity Curve + Allocation & Guardrail Telemetry -->
+    <section class="analytics-grid" aria-label="Динамика капитала и структура портфеля">
+      <article class="card panel-chart" id="equity-section">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Кривая капитала</h2>
+            <p class="panel-subtitle" id="chart-meta">Тик #0 · Обновлено: —</p>
+          </div>
+          <div class="chart-legend" aria-hidden="true">
+            <span class="legend-item"><span class="legend-swatch swatch-equity"></span>Капитал</span>
+            <span class="legend-item"><span class="legend-swatch swatch-baseline"></span>Старт</span>
+          </div>
+        </div>
+        <div class="chart-stage" id="equity-chart-stage">
+          <canvas id="equity-chart-canvas" aria-label="График изменения общего капитала портфеля"></canvas>
+          <div class="chart-tooltip" id="equity-chart-tooltip" hidden></div>
+        </div>
+      </article>
+
+      <aside class="card panel-allocation" id="allocation-section" aria-label="Распределение капитала и защита от убытков">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Структура портфеля</h2>
+            <p class="panel-subtitle">Распределение капитала и лимиты</p>
+          </div>
+          <span class="badge badge-emerald" id="badge-noloss-active">No-Loss Guard</span>
+        </div>
+
+        <div class="allocation-block">
+          <div class="allocation-bar" id="allocation-bar" role="img" aria-label="Распределение активов в портфеле"></div>
+          <div class="allocation-legend" id="allocation-legend"></div>
+        </div>
+
+        <div class="section-divider"></div>
+
+        <div class="guardrail-header">
+          <h3 class="subpanel-title">Телеметрия защиты без убытков</h3>
+          <span class="guardrail-rule mono" id="guardrail-rule-label">Порог ≥ +1.20%</span>
+        </div>
+
+        <div class="guardrail-grid" id="guardrail-stats">
+          <div class="telemetry-cell">
+            <span class="telemetry-label">Заблокировано убыточных продаж</span>
+            <span class="telemetry-value mono text-amber" id="stat-blocked-sells">0</span>
+          </div>
+          <div class="telemetry-cell">
+            <span class="telemetry-label">Закрыто сделок в плюс</span>
+            <span class="telemetry-value mono text-emerald" id="stat-closed-wins">0</span>
+          </div>
+          <div class="telemetry-cell">
+            <span class="telemetry-label">Уплачено комиссий</span>
+            <span class="telemetry-value mono" id="stat-fees-paid">$0.00</span>
+          </div>
+          <div class="telemetry-cell">
+            <span class="telemetry-label">Трейлинг / Порог</span>
+            <span class="telemetry-value mono" id="stat-profit-config">1.2% / 0.4%</span>
+          </div>
+        </div>
+
+        <p class="guardrail-note" id="guardrail-note">
+          Агент автоматически отклоняет любой ордер SELL, если чистая выручка после комиссии не превышает полную стоимость входа плюс целевую прибыль.
+        </p>
+      </aside>
+    </section>
+
+    <!-- Row 3: Open Positions -->
+    <section class="card panel-section" id="positions-section" aria-label="Открытые позиции">
+      <div class="panel-header">
+        <div class="panel-title-row">
+          <h2 class="panel-title">Открытые позиции</h2>
+          <span class="badge badge-neutral mono" id="positions-header-badge">0 активов</span>
+        </div>
+        <div class="panel-meta mono" id="positions-total-value">Оценка позиций: $0.00</div>
+      </div>
+      <div class="table-wrap" id="positions-container">
+        <div class="empty-state">
+          Нет открытых позиций — капитал в USDT ожидает просадки по RSI и отклонению от SMA.
+        </div>
+      </div>
+    </section>
+
+    <!-- Row 4: Live Crypto Market Watchlist -->
+    <section class="card panel-section" id="market-section" aria-label="Рынок криптовалют">
+      <div class="panel-header">
+        <div class="panel-title-row">
+          <h2 class="panel-title">Мониторинг рынка</h2>
+          <span class="badge badge-neutral mono" id="market-count-badge">8 пар</span>
+        </div>
+        <div class="panel-meta" id="market-feed-meta">Анализ RSI(14) и SMA в реальном времени</div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table market-table" id="market-table">
+          <thead>
+            <tr>
+              <th>Актив</th>
+              <th class="num-col">Цена (USDT)</th>
+              <th class="num-col">Изм. 24ч</th>
+              <th class="spark-col">Тренд</th>
+              <th class="num-col">RSI (14)</th>
+              <th class="num-col">Откл. SMA</th>
+              <th>Сигнал агента</th>
+            </tr>
+          </thead>
+          <tbody id="market-table-body">
+            <tr>
+              <td colspan="7" class="empty-cell">Загрузка рыночных котировок…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Row 5: Trade History & Live Decision Log -->
+    <section class="bottom-grid" aria-label="История сделок и журнал решений">
+      <article class="card panel-section" id="trades-section">
+        <div class="panel-header panel-header-wrap">
+          <div class="panel-title-row">
+            <h2 class="panel-title">История сделок</h2>
+            <span class="badge badge-neutral mono" id="trades-count-badge">0</span>
+          </div>
+          <div class="filter-tabs" role="tablist" aria-label="Фильтр сделок">
+            <button type="button" class="filter-tab is-active" id="trade-filter-all" data-filter="ALL" role="tab" aria-selected="true">Все</button>
+            <button type="button" class="filter-tab" id="trade-filter-buy" data-filter="BUY" role="tab" aria-selected="false">Покупки</button>
+            <button type="button" class="filter-tab" id="trade-filter-dca" data-filter="DCA" role="tab" aria-selected="false">DCA</button>
+            <button type="button" class="filter-tab" id="trade-filter-sell" data-filter="SELL" role="tab" aria-selected="false">Продажи</button>
+          </div>
+        </div>
+        <div class="table-wrap table-scroll-tall">
+          <table class="data-table trades-table" id="trades-table">
+            <thead>
+              <tr>
+                <th>Время</th>
+                <th>Актив</th>
+                <th>Тип</th>
+                <th class="num-col">Цена</th>
+                <th class="num-col">Объём</th>
+                <th class="num-col">Комиссия</th>
+                <th class="num-col">Реал. PnL</th>
+              </tr>
+            </thead>
+            <tbody id="trades-table-body">
+              <tr>
+                <td colspan="7" class="empty-cell">Сделок пока нет. Агент отслеживает точки входа.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="card panel-section" id="logs-section">
+        <div class="panel-header">
+          <div class="panel-title-row">
+            <h2 class="panel-title">Журнал решений агента</h2>
+            <span class="badge badge-neutral mono" id="logs-count-badge">0</span>
+          </div>
+          <span class="panel-meta">Последние события</span>
+        </div>
+        <div class="log-feed" id="agent-log-feed" role="log" aria-live="polite">
+          <div class="empty-state">Ожидание первого цикла оценки рынка…</div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="footer" role="contentinfo">
+    <div class="footer-inner">
+      <p class="footer-text">
+        <strong>Автономный режим симуляции (Paper Trading).</strong>
+        Правило No-Loss Sell технически запрещает закрывать позиции в минус, гарантируя положительный результат по каждой закрытой сделке, однако открытые позиции могут находиться в плавающей просадке до восстановления рыночной цены.
+      </p>
+      <span class="footer-meta mono" id="footer-engine-info">ES Modules · Zero Dependencies</span>
+    </div>
+  </footer>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" hidden>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="settings-modal-title">Настройки торговой стратегии</h2>
+          <p class="modal-subtitle">Параметры риск-менеджмента, DCA и фиксации прибыли применяются сразу</p>
+        </div>
+        <button type="button" class="modal-close" id="btn-close-settings" aria-label="Закрыть настройки">×</button>
+      </div>
+
+      <form id="settings-form" class="modal-body" novalidate>
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="input-initial-balance">Стартовый баланс (USDT)</label>
+            <input type="number" id="input-initial-balance" name="initialBalance" min="100" max="10000000" step="100" required />
+            <span class="field-hint">Применяется при следующем сбросе портфеля</span>
+          </div>
+
+          <div class="form-field">
+            <label for="input-fee-rate">Комиссия биржи (%)</label>
+            <input type="number" id="input-fee-rate" name="feeRatePct" min="0" max="2" step="0.01" required />
+            <span class="field-hint">Учитывается в расчёте безубытка (по умолч. 0.10%)</span>
+          </div>
+
+          <div class="form-field">
+            <label for="input-min-profit">Мин. чистая прибыль для продажи (%)</label>
+            <input type="number" id="input-min-profit" name="minProfitPct" min="0.1" max="50" step="0.1" required />
+            <span class="field-hint">Нижний порог чистой прибыли после всех комиссий</span>
+          </div>
+
+          <div class="form-field">
+            <label for="input-trailing-stop">Трейлинг-откат от пика (%)</label>
+            <input type="number" id="input-trailing-stop" name="trailingStopPct" min="0.05" max="15" step="0.05" required />
+            <span class="field-hint">Фиксирует прибыль при откате от локального максимума</span>
+          </div>
+
+          <div class="form-field">
+            <label for="input-trade-size">Размер базового входа (%)</label>
+            <input type="number" id="input-trade-size" name="tradeSizePct" min="2" max="50" step="1" required />
+            <span class="field-hint">Доля капитала на один ордер покупки</span>
+          </div>
+
+          <div class="form-field">
+            <label for="input-max-allocation">Макс. доля на одну монету (%)</label>
+            <input type="number" id="input-max-allocation" name="maxAllocationPerCoin" min="5" max="100" step="1" required />
+            <span class="field-hint">Лимит концентрации риска в одном активе</span>
+          </div>
+
+          <div class="form-field">
+            <label for="input-cash-reserve">Неснижаемый резерв USDT (%)</label>
+            <input type="number" id="input-cash-reserve" name="minCashReservePct" min="0" max="80" step="1" required />
+            <span class="field-hint">Запас кэша для безопасного DCA-усреднения</span>
+          </div>
+
+          <div class="form-field">
+            <label for="input-dip-threshold">Просадка ниже SMA для входа (%)</label>
+            <input type="number" id="input-dip-threshold" name="dipThresholdPct" min="0.1" max="15" step="0.1" required />
+            <span class="field-hint">Триггер покупки при отклонении вниз от скользящей</span>
+          </div>
+
+          <div class="form-field">
+            <label for="input-rsi-threshold">Порог RSI(14) для покупки</label>
+            <input type="number" id="input-rsi-threshold" name="rsiBuyThreshold" min="10" max="80" step="1" required />
+            <span class="field-hint">Покупка активируется при RSI ≤ указанного значения</span>
+          </div>
+
+          <div class="form-field">
+            <label for="input-dca-drop">Шаг просадки для DCA (%)</label>
+            <input type="number" id="input-dca-drop" name="dcaDropPct" min="0.5" max="25" step="0.1" required />
+            <span class="field-hint">Снижение от средней цены входа для усреднения</span>
+          </div>
+
+          <div class="form-field">
+            <label for="input-max-dca">Макс. число DCA-докупок</label>
+            <input type="number" id="input-max-dca" name="maxDcaOrders" min="0" max="10" step="1" required />
+            <span class="field-hint">Максимум усредняющих ордеров на одну позицию</span>
+          </div>
+
+          <div class="form-field">
+            <label for="input-poll-interval">Интервал цикла агента</label>
+            <select id="input-poll-interval" name="pollIntervalMs">
+              <option value="1000">1 секунда</option>
+              <option value="2000">2 секунды</option>
+              <option value="4000">4 секунды</option>
+              <option value="8000">8 секунд</option>
+            </select>
+            <span class="field-hint">Частота пересчёта индикаторов и ордеров</span>
+          </div>
+
+          <div class="form-field form-field-full">
+            <label for="input-feed-mode">Источник рыночных котировок</label>
+            <select id="input-feed-mode" name="feedMode">
+              <option value="auto">Авто (Live API с автоматическим переходом на симулятор)</option>
+              <option value="live">Только Live API (Binance / CoinGecko / Kraken)</option>
+              <option value="sim">Симулятор (ускоренная проверка стратегии без сети)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="risk-notice" role="note">
+          <strong class="risk-notice-title">Важное уведомление о рисках стратегии No-Loss Sell</strong>
+          <p>
+            Запрет убыточных продаж гарантирует, что каждая <em>закрытая</em> сделка SELL фиксирует строго положительную чистую прибыль (100% Win Rate по закрытым продажам). При этом при затяжном падении рынка капитал может оставаться в <em>открытых</em> позициях с временной нереализованной (плавающей) просадкой до возврата цены выше уровня безубытка.
+          </p>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btn-restore-defaults">По умолчанию</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" id="btn-cancel-settings">Отмена</button>
+            <button type="submit" class="btn btn-primary" id="btn-save-settings">Сохранить</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reset Portfolio Modal -->
+  <div class="modal-backdrop" id="reset-modal" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title" hidden>
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="reset-modal-title">Сбросить портфель?</h2>
+          <p class="modal-subtitle">Все текущие позиции, история сделок и кривая капитала будут очищены</p>
+        </div>
+        <button type="button" class="modal-close" id="btn-close-reset" aria-label="Закрыть окно сброса">×</button>
+      </div>
+      <form id="reset-form" class="modal-body" novalidate>
+        <div class="form-field">
+          <label for="reset-balance-input">Новый стартовый баланс (USDT)</label>
+          <input type="number" id="reset-balance-input" name="newBalance" min="100" max="10000000" step="100" value="10000" required />
+        </div>
+        <div class="preset-row" aria-label="Быстрый выбор баланса">
+          <button type="button" class="preset-chip mono" data-balance="1000">$1 000</button>
+          <button type="button" class="preset-chip mono" data-balance="5000">$5 000</button>
+          <button type="button" class="preset-chip mono" data-balance="10000">$10 000</button>
+          <button type="button" class="preset-chip mono" data-balance="50000">$50 000</button>
+          <button type="button" class="preset-chip mono" data-balance="100000">$100 000</button>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-reset">Отмена</button>
+          <button type="submit" class="btn btn-danger" id="btn-confirm-reset">Сбросить баланс</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification Stack -->
+  <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="js/ui/app.js"></script>
+</body>
+</html>
